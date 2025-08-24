@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blažek vs. Bitcoin</title>
+    <!-- Použití pixelového fontu pro 90. léta -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <!-- Tone.js knihovna pro zvukové efekty -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #333; /* Tmavé pozadí */
+            font-family: 'Press Start 2P', cursive; /* 90s pixelový font */
+            color: #eee;
+            overflow: hidden; /* Zabrání posuvníkům */
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 800px; /* Pevná šířka pro kreslení na canvasu */
+            height: 400px; /* Pevná výška pro kreslení na canvasu */
+            max-width: 95vw; /* Responzivní šířka pro menší obrazovky */
+            max-height: 95vh; /* Responzivní výška pro menší obrazovky */
+            margin: 20px auto;
+            border: 5px solid #222; /* 90s styl okrajů */
+            box-shadow: 0 0 15px rgba(0,0,0,0.5); /* Trochu hloubky */
+            overflow: hidden; /* Udržuje herní prvky uvnitř */
+            background-color: #A0B0D0; /* Barva oblohy (světle modrá) */
+            display: flex; /* Zajišťuje, že kontejner je viditelný a flexibilní */
+            flex-direction: column;
+            justify-content: flex-end; /* Zarovná podlahu dolů */
+        }
+
+        canvas {
+            image-rendering: pixelated; /* Klíčové pro pixel art vzhled */
+            width: 100%; /* Zajistí, že canvas vyplní kontejner */
+            height: 100%; /* Zajistí, že canvas vyplní kontejner */
+        }
+
+        #infoDisplay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 1.2em;
+            color: #eee;
+            text-shadow: 2px 2px #000;
+            z-index: 10;
+        }
+
+        #stanjuraCountdown {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 1.2em;
+            color: #eee;
+            text-shadow: 2px 2px #000;
+            z-index: 10;
+            display: none; /* Skryté ve výchozím nastavení */
+        }
+
+        #gameOverDisplay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2.2em; /* Snížená velikost fontu pro lepší fit */
+            line-height: 1.4; /* Zvýšený meziřádkový prostor */
+            color: #FF0000; /* Červená barva pro Game Over */
+            text-shadow: 4px 4px #000;
+            display: none; /* Skryté, dokud hra neskončí */
+            z-index: 20;
+            text-align: center;
+            white-space: nowrap; /* Zabrání zalomení textu, pokud není explicitní <br> */
+        }
+
+        #stanjuraJoinedChatDisplay,
+        #stanjuraOutDisplay { /* Společný styl pro zprávy Stanjury */
+            position: absolute;
+            top: 20%; /* Uprav dle potřeby */
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2em;
+            color: #00FF00; /* Zelený text */
+            text-shadow: 2px 2px #000;
+            z-index: 25; /* Nad herními prvky, pod Game Over */
+            display: none; /* Skryté ve výchozím nastavení */
+        }
+
+
+        #controlsInfo {
+            margin-top: 10px;
+            font-size: 0.9em;
+            color: #ccc;
+            text-shadow: 1px 1px #000;
+        }
+
+        /* Styl tlačítka pro restart a start */
+        .game-button {
+            background-color: #008CBA; /* Modrá */
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px;
+            margin-top: 20px;
+            cursor: pointer;
+            border-radius: 8px;
+            box-shadow: 3px 3px 0 #005f7a; /* 90s vzhled tlačítka */
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        .game-button:active {
+            box-shadow: 1px 1px 0 #005f7a;
+            transform: translateY(2px);
+        }
+
+        /* Úvodní obrazovka */
+        #introScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh; /* Explicitně nastaveno na 100% výšky viewportu */
+            background-color: #C0C0C0; /* Světle šedé pozadí */
+            display: flex;
+            flex-direction: column;
+            align-items: center; /* Horizontální vycentrování dětí */
+            justify-content: center; /* Vertikální vycentrování celého sloupce dětí */
+            z-index: 30; /* Nad všemi ostatními prvky */
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        #introScreen h1 {
+            font-size: 3.5em; /* Mírně zmenšený font */
+            text-shadow: 5px 5px #FF0000;
+            margin-top: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+            color: #333; /* Tmavší text pro lepší kontrast na světlejším pozadí */
+        }
+
+        #introCanvas {
+            margin-bottom: 0;
+            background-color: transparent;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <div id="infoDisplay">Skóre: 0 | Rychlost: 5.0</div>
+        <div id="stanjuraCountdown">Stanjura: 10s</div>
+        <div id="gameOverDisplay">GAME OVER\nBLAŽEK!</div>
+        <div id="stanjuraJoinedChatDisplay">Stanjura has joined the chat</div>
+        <div id="stanjuraOutDisplay">Stanjura out!</div> <!-- Nový prvek pro zprávu "Stanjura out!" -->
+    </div>
+    <div id="controlsInfo">Ovládání: Šipka Nahoru (Skok)</div>
+    <button id="restartButton" class="game-button" style="display: none;">Hrát Znovu</button>
+
+    <!-- Úvodní obrazovka -->
+    <div id="introScreen">
+        <!-- Vytvoříme div pro seskupení canvasu a h1, aby se daly lépe vycentrovat dohromady -->
+        <div style="display: flex; flex-direction: column; align-items: center;">
+            <canvas id="introCanvas" width="200" height="70"></canvas>
+            <h1>BLAŽEK VS. BITCOIN</h1>
+        </div>
+        <button id="startButton" class="game-button">SPUSTIT HRU</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoDisplay = document.getElementById('infoDisplay');
+        const stanjuraCountdownDisplay = document.getElementById('stanjuraCountdown');
+        const gameOverDisplay = document.getElementById('gameOverDisplay');
+        const restartButton = document.getElementById('restartButton');
+        const introScreen = document.getElementById('introScreen');
+        const startButton = document.getElementById('startButton');
+        const gameContainer = document.getElementById('gameContainer');
+        const introCanvas = document.getElementById('introCanvas');
+        const introCtx = introCanvas.getContext('2d');
+        const stanjuraJoinedChatDisplay = document.getElementById('stanjuraJoinedChatDisplay');
+        const stanjuraOutDisplay = document.getElementById('stanjuraOutDisplay');
+
+
+        // Game settings
+        let gameSpeed = 5; // Rychlost, kterou se pohybuje svět (překážky, pozadí)
+        const MAX_GAME_SPEED = 14; // Maximální rychlost hry
+        const gravity = 0.5;
+        const jumpForce = -10;
+        let groundY = canvas.height - 50;
+
+        // Blazek character properties
+        let blazek = {
+            x: 0,
+            y: groundY,
+            width: 30,
+            height: 60,
+            velocityY: 0,
+            isJumping: false,
+            hitCount: 0,
+            isSlowed: false,
+            slowTimer: 0
+        };
+
+        // Stanjura character properties
+        let stanjura = {
+            x: 0,
+            y: groundY,
+            width: 30,
+            height: 60,
+            velocityY: 0,
+            isJumping: false,
+            hitCount: 0,
+            isSlowed: false,
+            slowTimer: 0
+        };
+        const STAJURA_OFFSET_X = -50; // Stanjura 50px za Blažkem
+
+        let isStanjuraPresent = false; // Nová proměnná pro kontrolu přítomnosti Stanjury
+        let stanjuraTimer = 0; // Odpočet pro Stanjuru
+        const STAJURA_LIFETIME = 10; // Stanjura zmizí po 10 sekundách
+
+        // Bitcoin properties
+        let bitcoin = {
+            x: 0,
+            y: groundY - 25,
+            radius: 25,
+            velocityY: 0,
+            isJumping: false,
+            jumpInterval: 120,
+            jumpTimer: 0,
+            jumpForce: -8
+        };
+
+        // Relativní pozice Bitcoinu od Blažka
+        let bitcoinRelativeXFromBlazek;
+        let lastHitObstacleName = '';
+
+        // Nová proměnná pro nejvyšší skóre
+        let maxScore = 0;
+
+        // Rychlosti, jakými se Bitcoin dobíhá/vzdaluje relativně k Blažkovi
+        const BITCOIN_CATCHUP_RATE = 2.0;
+        const BITCOIN_FALLBACK_RATE = 0.0;
+
+        // Omezení pro bitcoinRelativeXFromBlazek, aby Bitcoin zůstal na obrazovce
+        const BITCOIN_MIN_OFFSET_FROM_BLAZEK = -400; // Např. bitcoin může být max. 400px vlevo od Blažku
+
+
+        // Tone.js sound synthesizers
+        let backgroundMelodySynth;
+        let melodySequence;
+        let jumpSynth;
+        let bitcoinJumpSynth;
+        let gameOverPolySynth;
+        let audioContextStarted = false;
+        let firstGameLaunch = true;
+
+        // Definice zvuků pro překážky
+        const hitSynthDefinitions = {
+            "zákoník": { constructor: Tone.MembraneSynth, options: { pitchDecay: 0.02, octaves: 4, volume: -10 } },
+            "vězeňská koule": { constructor: Tone.MetalSynth, options: { frequency: 200, envelope: { attack: 0.01, decay: 0.2, sustain: 0.05, release: 0.1 }, volume: -8 } },
+            "babišovo kuře": { constructor: Tone.Synth, options: { oscillator: { type: "sine" }, envelope: { attack: 0.01, decay: 0.05, sustain: 0.0, release: 0.05 }, volume: -12 } },
+            "mediální bomba": { constructor: Tone.MembraneSynth, options: { pitchDecay: 0.08, octaves: 2, volume: -6 } },
+            "pirátská čepice": { constructor: Tone.NoiseSynth, options: { noise: { type: "white" }, envelope: { attack: 0.005, decay: 0.08, sustain: 0.0, release: 0.05 }, volume: -15 } },
+            "komunistická hvězda": { constructor: Tone.PolySynth, options: {
+                oscillator: { type: "square" },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.0, release: 0.3 },
+                volume: -7
+            }},
+            "dieselový bourák": { constructor: Tone.FMSynth, options: {
+                harmonicity: 3.1,
+                modulationIndex: 14,
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.001, decay: 0.1, sustain: 0.0, release: 0.1 },
+                modulation: { type: "square" },
+                modulationEnvelope: { attack: 0.005, decay: 0.1, sustain: 0.0, release: 0.05 },
+                volume: -10
+            }},
+            "poslanecký pultík": { constructor: Tone.Synth, options: {
+                oscillator: { type: "square" },
+                envelope: { attack: 0.01, decay: 0.1, sustain: 0.0, release: 0.15 },
+                volume: -10
+            }},
+        };
+
+        // Initialize sound synthesizers
+        function setupAudio() {
+            // Background music
+            backgroundMelodySynth = new Tone.AMSynth({
+                harmonicity: 0.5,
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.0, release: 0.1 }
+            }).toDestination();
+
+            const melodyNotes = ["C4", "E4", "G4", "C5", "G4", "E4", "F4", "A4", "C5", "A4", "G4", "F4"];
+            const melodyPattern = melodyNotes.map((note, index) => ({
+                time: `0:${index}`,
+                note: note,
+                duration: "8n"
+            }));
+            
+            melodySequence = new Tone.Sequence((time, note) => {
+                backgroundMelodySynth.triggerAttackRelease(note.note, note.duration, time);
+            }, melodyPattern, "8n").start(0);
+            Tone.Transport.loop = true;
+            Tone.Transport.loopEnd = "2m";
+            Tone.Transport.bpm.value = 180;
+
+
+            // Blazek jump sound
+            jumpSynth = new Tone.Synth({
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.01, decay: 0.1, sustain: 0.0, release: 0.1 }
+            }).toDestination();
+
+            // Bitcoin jump sound
+            bitcoinJumpSynth = new Tone.Synth({
+                oscillator: { type: "sawtooth" },
+                envelope: { attack: 0.005, decay: 0.1, sustain: 0.0, release: 0.1 },
+                volume: -8
+            }).toDestination();
+
+            // Game Over sound: classic descending tone
+            gameOverPolySynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.01, decay: 0.5, sustain: 0.0, release: 1.0 },
+                volume: -10
+            }).toDestination();
+        }
+
+        // Obstacle types
+        const obstacleTypes = [
+            { name: "zákoník", width: 40, height: 50, draw: drawZakoonik },
+            { name: "vězeňská koule", width: 40, height: 40, draw: drawVezenskaKoule },
+            { name: "babišovo kuře", width: 25, height: 25, draw: drawKurata },
+            { name: "mediální bomba", width: 40, height: 40, draw: drawBomba },
+            { name: "pirátská čepice", width: 50, height: 35, draw: drawPiratskaCepice },
+            { name: "komunistická hvězda", width: 50, height: 50, draw: drawCervenaHvezda },
+            { name: "dieselový bourák", width: 60, height: 35, draw: drawAuticko },
+            { name: "poslanecký pultík", width: 60, height: 70, draw: drawPoslaneckyPultik }
+        ];
+        let obstacles = [];
+        let obstacleSpawnTimer = 0;
+        let minObstacleSpawnInterval = 90;
+        let maxObstacleSpawnInterval = 180;
+
+        // Game state
+        let score = 0;
+        let gameOver = false;
+        let animationFrameId;
+        let backgroundOffset = 0;
+
+        // --- Drawing functions for the main game ---
+
+        function drawBlazek(context, blazekData) {
+            const x = blazekData.x;
+            const y = blazekData.y;
+            const width = blazekData.width;
+            const height = blazekData.height;
+
+            // Head
+            context.fillStyle = '#FFD7C0';
+            context.fillRect(x + width * 0.16, y - height - (15 * (height / 60)), width * 0.66, (15 * (height / 60))); // Face
+            context.fillStyle = 'black';
+            context.fillRect(x + width * 0.26, y - height - (10 * (height / 60)), width * 0.1, 3 * (height / 60)); // Left eye
+            context.fillRect(x + width * 0.63, y - height - (10 * (height / 60)), width * 0.1, 3 * (height / 60)); // Right eye
+            context.fillRect(x + width * 0.33, y - height - (15 * (height / 60)), width * 0.33, 5 * (height / 60)); // Hair/cap
+
+            // Body (jacket)
+            context.fillStyle = 'black';
+            context.fillRect(x, y - height, width, height - (15 * (height / 60))); // Jacket
+            context.fillStyle = '#A0A0A0'; // Shirt
+            context.fillRect(x + width * 0.26, y - height + (5 * (height / 60)), width * 0.46, (15 * (height / 60)));
+
+            // Arms
+            context.fillStyle = 'black';
+            context.fillRect(x - (5 * (width / 30)), y - height + (5 * (height / 60)), (10 * (width / 30)), (30 * (height / 60))); // Left arm
+            context.fillRect(x + width - (5 * (width / 30)), y - height + (5 * (height / 60)), (10 * (width / 30)), (30 * (height / 60))); // Right arm
+
+            // Legs
+            context.fillStyle = 'black';
+            context.fillRect(x + width * 0.16, y - (15 * (height / 60)), width * 0.26, (20 * (height / 60))); // Left leg
+            context.fillRect(x + width * 0.58, y - (15 * (height / 60)), width * 0.26, (20 * (height / 60))); // Right leg
+        }
+
+        function drawStanjura(context, stanjuraData) {
+            const x = stanjuraData.x;
+            const y = stanjuraData.y;
+            const width = stanjuraData.width;
+            const height = stanjuraData.height;
+
+            // Head
+            context.fillStyle = '#FFD7C0';
+            context.fillRect(x + width * 0.16, y - height - (15 * (height / 60)), width * 0.66, (15 * (height / 60))); // Face
+            context.fillStyle = 'black';
+            context.fillRect(x + width * 0.26, y - height - (10 * (height / 60)), width * 0.1, 3 * (height / 60)); // Right eye
+            context.fillRect(x + width * 0.63, y - height - (10 * (height / 60)), width * 0.1, 3 * (height / 60)); // Left eye
+            context.fillRect(x + width * 0.33, y - height - (15 * (height / 60)), width * 0.33, 5 * (height / 60)); // Hair/cap
+
+            // Body (jacket) - Blue for Stanjura
+            context.fillStyle = '#00008B'; // Tmavě modrá
+            context.fillRect(x, y - height, width, height - (15 * (height / 60))); // Bunda
+            context.fillStyle = '#C0C0C0'; // Košile
+            context.fillRect(x + width * 0.26, y - height + (5 * (height / 60)), width * 0.46, (15 * (height / 60)));
+
+            // Arms
+            context.fillStyle = '#00008B'; // Tmavě modrá
+            context.fillRect(x - (5 * (width / 30)), y - height + (5 * (height / 60)), (10 * (width / 30)), (30 * (height / 60))); // Levá ruka
+            context.fillRect(x + width - (5 * (width / 30)), y - height + (5 * (height / 60)), (10 * (width / 30)), (30 * (height / 60))); // Pravá ruka
+
+            // Legs
+            context.fillStyle = 'black';
+            context.fillRect(x + width * 0.16, y - (15 * (height / 60)), width * 0.26, (20 * (height / 60))); // Levá noha
+            context.fillRect(x + width * 0.58, y - (15 * (height / 60)), width * 0.26, (20 * (height / 60))); // Pravá noha
+        }
+
+
+        function drawBitcoin(context, bitcoinData) {
+            const x = bitcoinData.x;
+            const y = bitcoinData.y;
+            const radius = bitcoinData.radius;
+
+            context.fillStyle = 'gold';
+            context.beginPath();
+            context.arc(x, y, radius, 0, Math.PI * 2);
+            context.fill();
+
+            context.strokeStyle = '#DAA520';
+            context.lineWidth = radius * 0.08; // Proportional line width
+            context.beginPath();
+            context.arc(x, y, radius - radius * 0.08, 0, Math.PI * 2);
+            context.stroke();
+
+            context.fillStyle = '#FFFFFF';
+            context.font = 'bold ' + (radius * 1.2) + 'px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText('₿', x, y + radius * 0.05); // Adjust Y for better centering
+        }
+
+        // --- Kreslicí funkce pro intro obrazovku ---
+        function drawIntroElements() {
+            introCtx.clearRect(0, 0, introCanvas.width, introCanvas.height);
+
+            const introGroundY = introCanvas.height - 5; // "Ground" line 5px from bottom of introCanvas for visuals
+
+            const introBitcoinData = {
+                x: introCanvas.width * 0.35, // Blíže středu
+                y: introGroundY - 12, // Nastaveno tak, aby Bitcoin stál na "zemi" (rádius je 12px)
+                radius: 12 // Menší poloměr
+            };
+            const introBlazekData = {
+                x: introCanvas.width * 0.65 - (12 / 2), // Blíže středu, šířka 12
+                y: introGroundY, // Nastaveno tak, aby Blažek stál na "zemi" (výška je 24px)
+                width: 12, // Menší šířka
+                height: 24 // Menší výška
+            };
+
+            // Draw Bitcoin on intro canvas
+            drawBitcoin(introCtx, introBitcoinData);
+
+            // Draw Blazek on intro canvas
+            drawBlazek(introCtx, introBlazekData);
+        }
+
+
+        // --- Drawing functions for obstacles (using main ctx) ---
+        function drawZakoonik(obstacle) {
+            ctx.fillStyle = '#8B4513';
+            // Left cover
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x, obstacle.y + obstacle.height);
+            ctx.lineTo(obstacle.x, obstacle.y);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.45, obstacle.y);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.45, obstacle.y + obstacle.height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Right cover
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height);
+            ctx.lineTo(obstacle.x + obstacle.width, obstacle.y);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.55, obstacle.y);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.55, obstacle.y + obstacle.height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Left pages
+            ctx.fillStyle = '#F5F5DC';
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + 2, obstacle.y + obstacle.height - 2);
+            ctx.lineTo(obstacle.x + 2, obstacle.y + 2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.43, obstacle.y + 2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.43, obstacle.y + obstacle.height - 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Right pages
+            ctx.fillStyle = '#F5F5DC';
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width - 2, obstacle.y + obstacle.height - 2);
+            ctx.lineTo(obstacle.x + obstacle.width - 2, obstacle.y + 2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.57, obstacle.y + 2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.57, obstacle.y + obstacle.height - 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Binding
+            ctx.fillStyle = '#6B2F0F';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.45, obstacle.y, obstacle.width * 0.1, obstacle.height);
+        }
+
+        function drawVezenskaKoule(obstacle) {
+            ctx.fillStyle = '#696969';
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2, obstacle.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#444';
+            ctx.fillRect(obstacle.x + obstacle.width / 2 - 2, obstacle.y - 10, 4, 15);
+            ctx.fillRect(obstacle.x + obstacle.width / 2 + 5, obstacle.y - 20, 4, 15);
+        }
+
+        function drawKurata(obstacle) {
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.ellipse(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height * 0.7, obstacle.width * 0.4, obstacle.height * 0.3, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width * 0.7, obstacle.y + obstacle.height * 0.4, obstacle.width * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFA500';
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width * 0.8, obstacle.y + obstacle.height * 0.4);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.9, obstacle.y + obstacle.height * 0.35);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.9, obstacle.y + obstacle.height * 0.45);
+            ctx.fill();
+
+            ctx.fillStyle = 'black';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.75, obstacle.y + obstacle.height * 0.35, 2, 2);
+
+            ctx.strokeStyle = '#FFA500';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.35, obstacle.y + obstacle.height + 5);
+            ctx.moveTo(obstacle.x + obstacle.width * 0.6, obstacle.y + obstacle.height);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.65, obstacle.y + obstacle.height + 5);
+            ctx.stroke();
+        }
+
+        function drawBomba(obstacle) {
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2, obstacle.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#888';
+            ctx.fillRect(obstacle.x + obstacle.width / 2 - 2, obstacle.y - 10, 4, 15);
+
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width / 2, obstacle.y - 10, 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawPiratskaCepice(obstacle) {
+            ctx.fillStyle = '#191970';
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x, obstacle.y + obstacle.height);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.05, obstacle.y + obstacle.height * 0.2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.95, obstacle.y + obstacle.height * 0.2);
+            ctx.lineTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#000030';
+            ctx.fillRect(obstacle.x, obstacle.y + obstacle.height - 8, obstacle.width, 8);
+
+            ctx.fillStyle = 'white';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.35, obstacle.y + obstacle.height * 0.4, obstacle.width * 0.3, obstacle.height * 0.25);
+            ctx.fillRect(obstacle.x + obstacle.width * 0.38, obstacle.y + obstacle.height * 0.65, obstacle.width * 0.24, 2);
+            ctx.fillRect(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height * 0.45, 2, 2);
+            ctx.fillRect(obstacle.x + obstacle.width * 0.58, obstacle.y + obstacle.height * 0.45, 2, 2);
+
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width * 0.2, obstacle.y + obstacle.height * 0.7);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.8, obstacle.y + obstacle.height * 0.4);
+            ctx.moveTo(obstacle.x + obstacle.width * 0.8, obstacle.y + obstacle.height * 0.7);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.2, obstacle.y + obstacle.height * 0.4);
+            ctx.stroke();
+
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + obstacle.width * 0.85, obstacle.y + obstacle.height * 0.2);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.95, obstacle.y - 5);
+            ctx.lineTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height * 0.05);
+            ctx.fill();
+        }
+
+        function drawCervenaHvezda(obstacle) {
+            const centerX = obstacle.x + obstacle.width / 2;
+            const centerY = obstacle.y + obstacle.height / 2;
+            const outerRadius = Math.min(obstacle.width, obstacle.height) / 2;
+            const innerRadius = outerRadius * 0.4;
+            const numPoints = 5;
+
+            ctx.fillStyle = '#FF0000';
+            ctx.beginPath();
+
+            for (let i = 0; i < numPoints * 2; i++) {
+                let radius = (i % 2 === 0) ? outerRadius : innerRadius;
+                let angle = -Math.PI / 2 + i * Math.PI / numPoints;
+
+                let x = centerX + radius * Math.cos(angle);
+                let y = centerY + radius * Math.sin(angle);
+
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+            }
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawAuticko(obstacle) {
+            ctx.fillStyle = '#FF0000';
+            ctx.fillRect(obstacle.x, obstacle.y + obstacle.height * 0.3, obstacle.width, obstacle.height * 0.7);
+
+            ctx.fillStyle = '#A0A0A0';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.1, obstacle.y, obstacle.width * 0.6, obstacle.height * 0.4);
+            
+            ctx.fillStyle = '#ADD8E6';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.15, obstacle.y + obstacle.height * 0.05, obstacle.width * 0.2, obstacle.height * 0.25);
+            ctx.fillRect(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height * 0.05, obstacle.width * 0.25, obstacle.height * 0.25);
+
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width * 0.25, obstacle.y + obstacle.height, obstacle.height * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(obstacle.x + obstacle.width * 0.75, obstacle.y + obstacle.height, obstacle.height * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawPoslaneckyPultik(obstacle) {
+            ctx.fillStyle = '#8B4513'; // Tmavé dřevo
+            // Základna
+            ctx.fillRect(obstacle.x + obstacle.width * 0.1, obstacle.y + obstacle.height * 0.8, obstacle.width * 0.8, obstacle.height * 0.2);
+            // Stojan
+            ctx.fillRect(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height * 0.3, obstacle.width * 0.2, obstacle.height * 0.5);
+            // Horní šikmá část
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x, obstacle.y + obstacle.height * 0.3);
+            ctx.lineTo(obstacle.x + obstacle.width, obstacle.y + obstacle.height * 0.3);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.9, obstacle.y);
+            ctx.lineTo(obstacle.x + obstacle.width * 0.1, obstacle.y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Světlejší dřevo pro detaily
+            ctx.fillStyle = '#A0522D';
+            ctx.fillRect(obstacle.x + obstacle.width * 0.45, obstacle.y + obstacle.height * 0.35, obstacle.width * 0.1, obstacle.height * 0.4); // Středový pruh
+            ctx.fillRect(obstacle.x + obstacle.width * 0.15, obstacle.y + obstacle.height * 0.85, obstacle.width * 0.7, obstacle.height * 0.05); // Zvýraznění základny
+        }
+
+
+        function drawObstacle(obstacle) {
+            obstacle.type.draw(obstacle);
+        }
+
+        function drawGroundAndBackground() {
+            const groundHeight = 50;
+            groundY = canvas.height - groundHeight;
+
+            ctx.fillStyle = '#555';
+            ctx.fillRect(0, groundY, canvas.width, groundHeight);
+
+            const tileSize = 20;
+            for (let i = 0; i < canvas.width / tileSize + 2; i++) {
+                for (let j = 0; j < groundHeight / tileSize; j++) {
+                    let tileX = (i * tileSize - backgroundOffset) % (canvas.width + tileSize);
+                    if (tileX < -tileSize) {
+                        tileX += (canvas.width + tileSize);
+                    }
+                    if (j % 2 === 0) {
+                        tileX += tileSize / 2;
+                    }
+                    ctx.fillStyle = (i + j) % 2 === 0 ? '#4A4A4A' : '#606060';
+                    ctx.fillRect(tileX, groundY + j * tileSize, tileSize, tileSize);
+                    ctx.strokeStyle = '#333';
+                    ctx.strokeRect(tileX, groundY + j * tileSize, tileSize, tileSize);
+                }
+            }
+
+            ctx.fillStyle = '#444';
+            const buildingBlockWidth = 120;
+            const buildingMinHeight = 150;
+            const buildingMaxHeight = 250;
+            const buildingGap = 30;
+
+            if (!window.buildingHeights) {
+                window.buildingHeights = [];
+            }
+
+            for (let i = 0; i < canvas.width / (buildingBlockWidth + buildingGap) + 2; i++) {
+                let x = (i * (buildingBlockWidth + buildingGap) - backgroundOffset) % (canvas.width + buildingBlockWidth + buildingGap);
+                if (x < -(buildingBlockWidth + buildingGap)) {
+                    x += (canvas.width + buildingBlockWidth + buildingGap);
+                }
+
+                let currentBuildingIndex = Math.floor(x / (buildingBlockWidth + buildingGap));
+                if (window.buildingHeights[currentBuildingIndex] === undefined) {
+                    window.buildingHeights[currentBuildingIndex] = buildingMinHeight + Math.random() * (buildingMaxHeight - buildingMinHeight);
+                }
+                const buildingHeight = window.buildingHeights[currentBuildingIndex];
+
+                ctx.fillStyle = '#444';
+                ctx.fillRect(x, groundY - buildingHeight, buildingBlockWidth, buildingHeight);
+
+                ctx.fillStyle = '#777';
+                const windowWidth = 15;
+                const windowHeight = 20;
+                const windowPadding = 10;
+                for (let row = 0; row < Math.floor(buildingHeight / (windowHeight + windowPadding)); row++) {
+                    for (let col = 0; col < Math.floor(buildingBlockWidth / (windowWidth + windowPadding)); col++) {
+                        ctx.fillRect(x + windowPadding + col * (windowWidth + windowPadding),
+                                     groundY - buildingHeight + windowPadding + row * (windowHeight + windowPadding),
+                                     windowWidth, windowHeight);
+                    }
+                    }
+            }
+            backgroundOffset = (backgroundOffset + gameSpeed);
+        }
+
+        // --- Game logic ---
+
+        function updateBlazek() {
+            blazek.velocityY += gravity;
+            blazek.y += blazek.velocityY;
+
+            if (blazek.y > groundY) {
+                blazek.y = groundY;
+                blazek.velocityY = 0;
+                blazek.isJumping = false;
+            }
+
+            if (blazek.isSlowed) {
+                blazek.slowTimer--;
+                if (blazek.slowTimer <= 0) {
+                    blazek.isSlowed = false;
+                }
+            }
+        }
+
+        function updateStanjura() {
+            if (!isStanjuraPresent) {
+                stanjuraCountdownDisplay.style.display = 'none'; // Skrýt odpočet, pokud Stanjura není přítomen
+                return;
+            }
+
+            stanjura.x = blazek.x + STAJURA_OFFSET_X;
+
+            stanjura.velocityY += gravity;
+            stanjura.y += stanjura.velocityY;
+
+            if (stanjura.y > groundY) {
+                stanjura.y = groundY;
+                stanjura.velocityY = 0;
+                stanjura.isJumping = false;
+            }
+
+            if (stanjura.isSlowed) {
+                stanjura.slowTimer--;
+                if (stanjura.slowTimer <= 0) {
+                    stanjura.isSlowed = false;
+                }
+            }
+
+            // Aktualizace a zobrazení odpočtu pro Stanjuru
+            if (stanjuraTimer > 0) {
+                stanjuraTimer -= 1 / 60; // Předpokládejme 60 FPS
+                stanjuraCountdownDisplay.textContent = `Stanjura: ${Math.max(0, Math.floor(stanjuraTimer))}s`;
+                stanjuraCountdownDisplay.style.display = 'block';
+            } else {
+                // Stanjura zmizí po uplynutí odpočtu
+                isStanjuraPresent = false;
+                stanjuraCountdownDisplay.style.display = 'none';
+                stanjuraOutDisplay.style.display = 'block'; // Zobrazení zprávy "Stanjura out!"
+                setTimeout(() => {
+                    stanjuraOutDisplay.style.display = 'none';
+                }, 1000); // Zpráva zmizí po 1 sekundě
+            }
+        }
+
+        function updateBitcoin() {
+            bitcoin.jumpTimer++;
+            if (bitcoin.jumpTimer >= bitcoin.jumpInterval) {
+                bitcoin.isJumping = true;
+                bitcoin.velocityY = bitcoin.jumpForce;
+                bitcoin.jumpTimer = 0;
+                if (audioContextStarted) {
+                    bitcoinJumpSynth.triggerAttackRelease("D4", "16n");
+                }
+            }
+
+            if (bitcoin.isJumping) {
+                bitcoin.velocityY += gravity;
+                bitcoin.y += bitcoin.velocityY;
+
+                if (bitcoin.y >= groundY - bitcoin.radius) {
+                    bitcoin.y = groundY - bitcoin.radius;
+                    bitcoin.velocityY = 0;
+                    bitcoin.isJumping = false;
+                }
+            } else {
+                 bitcoin.y = groundY - bitcoin.radius;
+            }
+
+            // Horizontální pohyb Bitcoinu: Mění se relativně k Blažkovi
+            // Pokud je Blažek (nebo Stanjura) zpomalený, Bitcoin se přibližuje
+            if (blazek.isSlowed || (isStanjuraPresent && stanjura.isSlowed)) {
+                bitcoinRelativeXFromBlazek += BITCOIN_CATCHUP_RATE;
+            } else {
+                // Jinak si Bitcoin udržuje stálý odstup
+                bitcoinRelativeXFromBlazek += BITCOIN_FALLBACK_RATE;
+            }
+
+            // Omezení relativní pozice Bitcoinu, aby nezmizel příliš vlevo
+            bitcoinRelativeXFromBlazek = Math.max(BITCOIN_MIN_OFFSET_FROM_BLAZEK, bitcoinRelativeXFromBlazek);
+
+            // Aktualizuj absolutní pozici Bitcoinu
+            bitcoin.x = blazek.x + bitcoinRelativeXFromBlazek;
+        }
+
+        function updateObstacles() {
+            obstacles.forEach(obstacle => {
+                obstacle.x -= gameSpeed;
+            });
+
+            obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > 0);
+
+            obstacleSpawnTimer--;
+            if (obstacleSpawnTimer <= 0) {
+                let availableObstacleTypes = [];
+                for (let i = 0; i < obstacleTypes.length; i++) {
+                    const obstacleType = obstacleTypes[i];
+                    // 'poslanecký pultík' se objeví až při gameSpeed >= 7
+                    if (obstacleType.name === "poslanecký pultík") {
+                        if (gameSpeed >= 7) {
+                            availableObstacleTypes.push(obstacleType);
+                        }
+                    } else {
+                        availableObstacleTypes.push(obstacleType);
+                    }
+                }
+
+                const randomType = availableObstacleTypes[Math.floor(Math.random() * availableObstacleTypes.length)];
+                obstacles.push({
+                    x: canvas.width,
+                    y: groundY - randomType.height,
+                    width: randomType.width,
+                    height: randomType.height,
+                    type: randomType
+                });
+                obstacleSpawnTimer = Math.floor(Math.random() * (maxObstacleSpawnInterval - minObstacleSpawnInterval + 1)) + minObstacleSpawnInterval;
+            }
+        }
+
+        function checkCollision() {
+            obstacles.forEach((obstacle, index) => {
+                // Funkce pro zpracování kolize postavy
+                const handleCharacterCollision = (character) => {
+                    // Zkontrolujeme, zda postava již není zpomalená
+                    if (!character.isSlowed) {
+                        character.hitCount++;
+                        character.isSlowed = true;
+                        character.slowTimer = 60; // Doba zpomalení
+                        lastHitObstacleName = obstacle.type.name;
+
+                        // Zpomalí gameSpeed, pokud se postava srazí
+                        gameSpeed = 2; 
+
+                        if (audioContextStarted && hitSynthDefinitions[obstacle.type.name]) {
+                            const synthDef = hitSynthDefinitions[obstacle.type.name];
+                            let currentSynth;
+                            if (synthDef.constructor === Tone.PolySynth) {
+                                currentSynth = new Tone.PolySynth(Tone.Synth, synthDef.options).toDestination();
+                            } else {
+                                currentSynth = new synthDef.constructor(synthDef.options).toDestination();
+                            }
+                            
+                            switch (obstacle.type.name) {
+                                case "zákoník": currentSynth.triggerAttackRelease("C3", "8n"); break;
+                                case "vězeňská koule": currentSynth.triggerAttackRelease("G2", "8n"); break;
+                                case "babišovo kuře": currentSynth.triggerAttackRelease("C6", "16n"); break;
+                                case "mediální bomba": currentSynth.triggerAttackRelease("C1", "4n"); break;
+                                case "pirátská čepice": currentSynth.triggerAttackRelease("8n"); break; 
+                                case "komunistická hvězda": currentSynth.triggerAttackRelease(["C3", "Eb3", "G3"], "4n"); break; 
+                                case "dieselový bourák": currentSynth.triggerAttackRelease("A3", "8n"); break;
+                                case "poslanecký pultík": currentSynth.triggerAttackRelease("E3", "8n"); break;
+                                default: // Fallback for any unlisted obstacle types
+                                    currentSynth.triggerAttackRelease("C4", "8n"); // Generic hit sound
+                            }
+                            // Zničit syntezátor po odehrání zvuku
+                            setTimeout(() => {
+                                currentSynth.dispose();
+                            }, 1000); 
+                        }
+                        obstacles.splice(index, 1); // Odstraní překážku po kolizi
+                    }
+                };
+
+                // Kontrola kolize pro Blažka
+                if (
+                    blazek.x < obstacle.x + obstacle.width &&
+                    blazek.x + blazek.width > obstacle.x &&
+                    blazek.y - blazek.height < obstacle.y + obstacle.height &&
+                    blazek.y > obstacle.y
+                ) {
+                    handleCharacterCollision(blazek);
+                }
+
+                // Kontrola kolize pro Stanjuru, pokud je přítomný
+                if (isStanjuraPresent &&
+                    stanjura.x < obstacle.x + obstacle.width &&
+                    stanjura.x + stanjura.width > obstacle.x &&
+                    stanjura.y - stanjura.height < obstacle.y + obstacle.height &&
+                    stanjura.y > obstacle.y
+                ) {
+                    handleCharacterCollision(stanjura);
+                }
+            });
+
+            // Konec hry, pokud Bitcoin dostihne Blažka nebo Stanjuru
+            const bitcoinCatchesBlazek = (
+                blazek.x < bitcoin.x + bitcoin.radius &&
+                blazek.x + blazek.width > bitcoin.x - bitcoin.radius &&
+                blazek.y - blazek.height < bitcoin.y + bitcoin.radius &&
+                blazek.y > bitcoin.y - bitcoin.radius
+            );
+
+            const bitcoinCatchesStanjura = (
+                isStanjuraPresent && 
+                stanjura.x < bitcoin.x + bitcoin.radius &&
+                stanjura.x + stanjura.width > bitcoin.x - bitcoin.radius &&
+                stanjura.y - stanjura.height < bitcoin.y + bitcoin.radius &&
+                stanjura.y > bitcoin.y - bitcoin.radius
+            );
+
+            if (bitcoinCatchesBlazek) {
+                endGame("BLAŽEK!");
+            } else if (bitcoinCatchesStanjura) {
+                endGame("STANJURA!");
+            }
+
+            // Aktualizace gameSpeed na základě stavu zpomalení obou postav
+            // Pokud je alespoň jedna postava zpomalená, gameSpeed zůstane 2.
+            // Jinak se gameSpeed vrátí k normálu / zrychlí.
+            if (blazek.isSlowed || (isStanjuraPresent && stanjura.isSlowed)) {
+                // gameSpeed je již nastaven na 2 v handleCharacterCollision, pokud došlo ke srážce.
+                // Zde se nic neděje, pokud jsou postavy zpomalené, aby gameSpeed zůstalo na 2.
+            } else {
+                // Pokud žádná postava není zpomalená, nastav gameSpeed na normální hodnotu.
+                gameSpeed = 5 + Math.floor(score / 500); 
+            }
+        }
+
+        function endGame(caughtCharacter = "BLAŽEK!") { // Přidán parametr pro chycenou postavu
+            gameOver = true;
+            restartButton.style.display = 'block';
+            cancelAnimationFrame(animationFrameId);
+
+            if (audioContextStarted) {
+                Tone.Transport.stop();
+                gameOverPolySynth.triggerAttackRelease(["C5", "G4", "E4", "C4"], "0.8", Tone.now());
+                gameOverPolySynth.triggerAttackRelease(["B4", "F#4", "D4"], "0.6", Tone.now() + 0.2);
+                gameOverPolySynth.triggerAttackRelease(["A4", "E4", "C#4"], "0.4", Tone.now() + 0.4);
+                gameOverPolySynth.triggerAttackRelease(["G4", "D4", "B3"], "0.2", Tone.now() + 0.6);
+            }
+
+            // Nová struktura textu pro Game Over obrazovku
+            let gameOverText = 'GAME OVER'; // První řádek
+            gameOverText += '<br>' + caughtCharacter; // Druhý řádek
+            gameOverText += '<br><span style="color: #00FF00;">MAX SKÓRE: ' + Math.floor(maxScore) + '</span>'; // Třetí řádek, zelený
+            if (lastHitObstacleName) {
+                // Zastaven: na jednom řádku, název překážky na dalším řádku
+                gameOverText += '<br><span style="color: yellow;">Zastaven:</span><br><span style="color: yellow; font-size: 0.7em;">' + lastHitObstacleName + '</span>';
+            }
+            gameOverDisplay.innerHTML = gameOverText;
+            gameOverDisplay.style.display = 'block';
+
+            // Umístění Bitcoinu správně u postavy, která ukončila hru
+            if (caughtCharacter === "BLAŽEK!") {
+                bitcoin.x = blazek.x + blazek.width / 2;
+                bitcoin.y = blazek.y - blazek.height / 2;
+            } else { // Stanjura
+                bitcoin.x = stanjura.x + stanjura.width / 2;
+                bitcoin.y = stanjura.y - stanjura.height / 2;
+            }
+        }
+
+        function gameLoop() {
+            if (gameOver) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawGroundAndBackground();
+
+            updateBlazek();
+            updateStanjura(); // Aktualizace Stanjury
+            updateBitcoin();
+            updateObstacles();
+            checkCollision();
+
+            drawBlazek(ctx, blazek);
+            if (isStanjuraPresent) { // Kreslení Stanjury, jen pokud je přítomen
+                drawStanjura(ctx, stanjura);
+            }
+            drawBitcoin(ctx, bitcoin);
+            obstacles.forEach(o => drawObstacle(o));
+
+            // Zpomalení skóre, pokud je Blažek nebo Stanjura zpomalený
+            if (!blazek.isSlowed && (!isStanjuraPresent || !stanjura.isSlowed)) {
+                score += (gameSpeed / 5);
+            }
+            
+            // Aktualizace nejvyššího skóre
+            maxScore = Math.max(maxScore, Math.floor(score));
+
+            // Aktualizace zobrazení rychlosti s ohledem na MAX_GAME_SPEED
+            const displayedSpeed = gameSpeed >= MAX_GAME_SPEED ? 'MAX' : gameSpeed.toFixed(1);
+            infoDisplay.textContent = `Skóre: ${Math.floor(score)} | Rychlost: ${displayedSpeed}`;
+
+
+            // Zvýšení rychlosti hry v závislosti na skóre, pouze pokud nejsou postavy zpomaleny
+            // a pokud není dosaženo maximální rychlosti
+            if (Math.floor(score) % 500 === 0 && Math.floor(score) > 0 && gameSpeed < MAX_GAME_SPEED) {
+                 if (!blazek.isSlowed && (!isStanjuraPresent || !stanjura.isSlowed)) {
+                    gameSpeed = Math.min(MAX_GAME_SPEED, gameSpeed + 0.5); // Zabraňuje překročení MAX_GAME_SPEED
+                    minObstacleSpawnInterval = Math.max(60, minObstacleSpawnInterval - 5);
+                    maxObstacleSpawnInterval = Math.max(120, maxObstacleSpawnInterval - 10);
+                 }
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // --- Event handlers ---
+        document.addEventListener('keydown', async (e) => {
+            if (e.key === 'ArrowUp' && !gameOver) {
+                if (!audioContextStarted) {
+                    await Tone.start();
+                    audioContextStarted = true;
+                    Tone.Transport.start();
+                }
+
+                // Pokud Blažek není ve vzduchu, skočí a případně s ním skočí i Stanjura
+                if (!blazek.isJumping) {
+                    blazek.velocityY = jumpForce;
+                    blazek.isJumping = true;
+                    if (isStanjuraPresent) {
+                        stanjura.velocityY = jumpForce;
+                        stanjura.isJumping = true;
+                    }
+                    if (audioContextStarted) {
+                        jumpSynth.triggerAttackRelease("C5", "8n");
+                    }
+                }
+                // Pokud Blažek je ve vzduchu a Stanjura ještě není přítomen, objeví se Stanjura
+                else if (blazek.y < groundY && !isStanjuraPresent) { // Podmínka pro "ve vzduchu": blazek.y < groundY
+                    isStanjuraPresent = true;
+                    stanjura.y = blazek.y; // Stanjura začíná na stejné výšce jako Blažek
+                    stanjura.velocityY = jumpForce; // Stanjura skočí ihned
+                    stanjura.isJumping = true;
+                    stanjura.x = blazek.x + STAJURA_OFFSET_X; // Umístění za Blažkem
+
+                    stanjuraTimer = STAJURA_LIFETIME; // Spuštění odpočtu
+                    stanjuraCountdownDisplay.style.display = 'block'; // Zobrazení odpočtu
+
+                    stanjuraJoinedChatDisplay.style.display = 'block';
+                    setTimeout(() => {
+                        stanjuraJoinedChatDisplay.style.display = 'none';
+                    }, 1000);
+                    if (audioContextStarted) { // Zvuk, když se Stanjura objeví/skočí
+                        jumpSynth.triggerAttackRelease("D5", "8n");
+                    }
+                }
+            }
+        });
+
+        // Start game on "SPUSTIT HRU" button click
+        startButton.addEventListener('click', async () => {
+            if (!audioContextStarted) {
+                await Tone.start();
+                audioContextStarted = true;
+                Tone.Transport.start();
+                console.log("AudioContext je připraven a transport spuštěn!");
+            }
+            introScreen.style.display = 'none';
+            gameContainer.style.display = 'flex';
+            resetGame();
+            firstGameLaunch = false;
+            restartButton.textContent = "Hrát Znovu";
+        });
+
+        // "Hrát znovu" button calls resetGame
+        restartButton.addEventListener('click', () => {
+            resetGame();
+        });
+
+
+        // --- Game initialization ---
+        function resetGame() {
+            blazek = {
+                x: canvas.width * 0.40 - blazek.width / 2,
+                y: groundY, width: 30, height: 60, velocityY: 0,
+                isJumping: false, hitCount: 0, isSlowed: false, slowTimer: 0
+            };
+            
+            stanjura = { // Reset Stanjury
+                x: blazek.x + STAJURA_OFFSET_X,
+                y: groundY,
+                width: 30,
+                height: 60,
+                velocityY: 0,
+                isJumping: false,
+                hitCount: 0,
+                isSlowed: false,
+                slowTimer: 0
+            };
+            isStanjuraPresent = false; // Stanjura není přítomen na začátku hry
+            stanjuraTimer = 0; // Reset timeru Stanjury
+
+            // Bitcoin začíná tak, aby jeho levá hrana byla na okraji obrazovky
+            bitcoinRelativeXFromBlazek = bitcoin.radius - blazek.x;
+            
+            bitcoin = {
+                x: blazek.x + bitcoinRelativeXFromBlazek,
+                y: groundY - bitcoin.radius, radius: 25, velocityY: 0,
+                isJumping: false, jumpInterval: 120, jumpTimer: 0, jumpForce: -8
+            };
+            obstacles = [];
+            score = 0;
+            gameSpeed = 5;
+            gameOver = false;
+            backgroundOffset = 0;
+            minObstacleSpawnInterval = 90;
+            maxObstacleSpawnInterval = 180;
+            window.buildingHeights = [];
+            lastHitObstacleName = '';
+            
+            // Aktualizace zobrazení rychlosti s ohledem na MAX_GAME_SPEED
+            const displayedSpeed = gameSpeed >= MAX_GAME_SPEED ? 'MAX' : gameSpeed.toFixed(1);
+            infoDisplay.textContent = `Skóre: ${Math.floor(score)} | Rychlost: ${displayedSpeed}`;
+
+            gameOverDisplay.style.display = 'none';
+            stanjuraJoinedChatDisplay.style.display = 'none'; // Skrytí zprávy o Stanjurovi
+            stanjuraCountdownDisplay.style.display = 'none'; // Skrytí odpočtu Stanjury
+            stanjuraOutDisplay.style.display = 'none'; // Skrytí zprávy "Stanjura out!"
+            restartButton.style.display = 'none';
+
+            if (audioContextStarted) {
+                Tone.Transport.start();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Run on window load - display intro screen or start game
+        window.onload = function() {
+            setupAudio();
+            if (firstGameLaunch) {
+                introScreen.style.display = 'flex';
+                gameContainer.style.display = 'none';
+                drawIntroElements();
+            } else {
+                introScreen.style.display = 'none';
+                gameContainer.style.display = 'flex';
+                resetGame();
+            }
+        };
+
+    </script>
+</body>
+</html>
